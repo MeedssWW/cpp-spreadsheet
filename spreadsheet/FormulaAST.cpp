@@ -9,6 +9,9 @@
 #include <memory>
 #include <optional>
 #include <sstream>
+#include <cstdlib>
+#include <cerrno>
+#include <climits>
 
 namespace ASTImpl {
 
@@ -72,7 +75,7 @@ public:
     virtual ~Expr() = default;
     virtual void Print(std::ostream& out) const = 0;
     virtual void DoPrintFormula(std::ostream& out, ExprPrecedence precedence) const = 0;
-    virtual double Evaluate(/*добавьте сюда нужные аргументы*/ args) const = 0;
+    virtual double Evaluate(const SheetInterface& sheet) const = 0;
 
     // higher is tighter
     virtual ExprPrecedence GetPrecedence() const = 0;
@@ -142,8 +145,31 @@ public:
         }
     }
 
-    double Evaluate(/*добавьте нужные аргументы*/) const override {
-			// Скопируйте ваше решение из предыдущих уроков.
+    double Evaluate(const SheetInterface& sheet) const override {
+        double left = lhs_->Evaluate(sheet);
+        double right = rhs_->Evaluate(sheet);
+        double result = 0.0;
+        switch (type_) {
+            case Add:
+                result = left + right;
+                break;
+            case Subtract:
+                result = left - right;
+                break;
+            case Multiply:
+                result = left * right;
+                break;
+            case Divide:
+                if (right == 0.0) {
+                    throw FormulaError(FormulaError::Category::Arithmetic);
+                }
+                result = left / right;
+                break;
+        }
+        if (!std::isfinite(result)) {
+            throw FormulaError(FormulaError::Category::Arithmetic);
+        }
+        return result;
     }
 
 private:
@@ -180,8 +206,16 @@ public:
         return EP_UNARY;
     }
 
-    double Evaluate(/*добавьте нужные аргументы*/ args) const override {
-        // Скопируйте ваше решение из предыдущих уроков.
+    double Evaluate(const SheetInterface& sheet) const override {
+        double val = operand_->Evaluate(sheet);
+        if (type_ == UnaryMinus) {
+            double res = -val;
+            if (!std::isfinite(res)) {
+                throw FormulaError(FormulaError::Category::Arithmetic);
+            }
+            return res;
+        }
+        return val;
     }
 
 private:
@@ -211,8 +245,34 @@ public:
         return EP_ATOM;
     }
 
-    double Evaluate(/*добавьте нужные аргументы*/ args) const override {
-        // реализуйте метод.
+    double Evaluate(const SheetInterface& sheet) const override {
+        if (!cell_->IsValid()) {
+            throw FormulaError(FormulaError::Category::Ref);
+        }
+        const CellInterface* cell = sheet.GetCell(*cell_);
+        if (cell == nullptr) {
+            return 0.0;
+        }
+        const auto value = cell->GetValue();
+        if (std::holds_alternative<double>(value)) {
+            return std::get<double>(value);
+        }
+        if (std::holds_alternative<std::string>(value)) {
+            const std::string& text = std::get<std::string>(value);
+            if (text.empty()) {
+                return 0.0;
+            }
+            char* endptr = nullptr;
+            const char* cstr = text.c_str();
+            errno = 0;
+            double parsed = std::strtod(cstr, &endptr);
+            if (endptr != cstr && *endptr == '\0' && errno == 0) {
+                return parsed;
+            }
+            throw FormulaError(FormulaError::Category::Value);
+        }
+        const FormulaError err = std::get<FormulaError>(value);
+        throw err;
     }
 
 private:
@@ -237,7 +297,7 @@ public:
         return EP_ATOM;
     }
 
-    double Evaluate(/*добавьте нужные аргументы*/ args) const override {
+    double Evaluate(const SheetInterface& /*sheet*/) const override {
         return value_;
     }
 
@@ -391,8 +451,8 @@ void FormulaAST::PrintFormula(std::ostream& out) const {
     root_expr_->PrintFormula(out, ASTImpl::EP_ATOM);
 }
 
-double FormulaAST::Execute(/*добавьте нужные аргументы*/ args) const {
-    return root_expr_->Evaluate(/*добавьте нужные аргументы*/ args);
+double FormulaAST::Execute(const SheetInterface& sheet) const {
+    return root_expr_->Evaluate(sheet);
 }
 
 FormulaAST::FormulaAST(std::unique_ptr<ASTImpl::Expr> root_expr, std::forward_list<Position> cells)

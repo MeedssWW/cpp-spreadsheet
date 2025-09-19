@@ -6,11 +6,9 @@
 #include <functional>
 #include <unordered_set>
 
-class Sheet;
-
 class Cell : public CellInterface {
 public:
-    Cell(Sheet& sheet);
+    Cell(SheetInterface& sheet);
     ~Cell();
 
     void Set(std::string text);
@@ -29,8 +27,6 @@ private:
     class FormulaImpl;
 
     std::unique_ptr<Impl> impl_;
-
-    // Добавьте поля и методы для связи с таблицей, проверки циклических 
-    // зависимостей, графа зависимостей и т. д.
+    SheetInterface& sheet_;
 
 };
