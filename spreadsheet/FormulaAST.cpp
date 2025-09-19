@@ -160,9 +160,6 @@ public:
                 result = left * right;
                 break;
             case Divide:
-                if (right == 0.0) {
-                    throw FormulaError(FormulaError::Category::Arithmetic);
-                }
                 result = left / right;
                 break;
         }
@@ -458,7 +455,7 @@ double FormulaAST::Execute(const SheetInterface& sheet) const {
 FormulaAST::FormulaAST(std::unique_ptr<ASTImpl::Expr> root_expr, std::forward_list<Position> cells)
     : root_expr_(std::move(root_expr))
     , cells_(std::move(cells)) {
-    cells_.sort();  // to avoid sorting in GetReferencedCells
+    cells_.sort();  
 }
 
 FormulaAST::~FormulaAST() = default;
